@@ -8,6 +8,19 @@ const ESE_PANEL_SQL = `ARRAY['ECO','ART','SOC','IDR','GEQ','KNW','GHG','NRG','WA
 
 const PER_PAGE = 20;
 
+// Not sirene.registremetiers: it also lists sirens whose only RM-coded
+// establishments are closed.
+// OFFSET 0 keeps it a per-row probe: inside an OR, Postgres otherwise hashes
+// every active RM establishment (>1M rows) upfront — measured 115s.
+const CRAFT_REGISTRY_EXISTS = `EXISTS (
+  SELECT 1 FROM sirene.etablissements etabRm
+  WHERE etabRm.siren = ul.siren
+    AND etabRm.etatadministratifetablissement = 'A'
+    AND etabRm.activiteprincipaleregistremetiersetablissement IS NOT NULL
+    AND etabRm.activiteprincipaleregistremetiersetablissement <> ''
+  OFFSET 0
+)`;
+
 export async function searchLegalUnits(query = "", filters = {}, page = 1) {
   const offset = (page - 1) * PER_PAGE;
 
@@ -17,17 +30,27 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
     "ul.siren NOT LIKE '000000%'" // demo/test sirens
   ];
   const params = [];
+  let isSirenSearch = false;
 
   if (query && query.trim()) {
     const raw = query.trim();
     // Normalize to match SIRENE storage format (uppercase, no accents)
     const q = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
-    if (/^\d{9}$/.test(q)) {
-      params.push(q);
-      conditions.push(`ul.siren = $${params.length}`);
-    } else if (/^\d{3,8}$/.test(q)) {
-      params.push(`${q}%`);
-      conditions.push(`ul.siren LIKE $${params.length}`);
+    if (/^\d+$/.test(q)) {
+      // Digits only → SIREN search only, never full-text (sorting millions of
+      // prefix matches by name took 20–48s).
+      isSirenSearch = true;
+      if (q.length > 9) {
+        conditions.push('FALSE');
+      } else if (q.length === 9) {
+        params.push(q);
+        conditions.push(`ul.siren = $${params.length}`);
+      } else {
+        // Prefix as bounds (SIREN = 9 digits): LIKE can't use the siren btree
+        // and misestimates row counts.
+        params.push(q.padEnd(9, '0'), q.padEnd(9, '9'));
+        conditions.push(`ul.siren BETWEEN $${params.length - 1} AND $${params.length}`);
+      }
     } else {
       params.push(q);
       conditions.push(`(
@@ -91,8 +114,13 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
     );
   }
 
+  // Same rule as the API: craft sector (NAFA table, on the APE) or an *active*
+  // establishment registered at the Répertoire des Métiers.
   if (filters.activitePrincipaleArtisanale === true) {
-    conditions.push(`e.activiteprincipaleregistremetiersetablissement IS NOT NULL`);
+    conditions.push(`(
+      EXISTS (SELECT 1 FROM sirene.activiteartisanale aa WHERE aa.code = ul.activiteprincipaleunitelegale)
+      OR ${CRAFT_REGISTRY_EXISTS}
+    )`);
   }
 
   if (filters.rapportPublie === true) {
@@ -109,10 +137,6 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
       AND e.etablissementsiege = 'true'
       AND e.etatadministratifetablissement = 'A'
   `;
-  // Only join etablissements when a filter needs the `e` alias directly —
-  // avoids paying that join for every candidate row before pagination otherwise.
-  // (Departments now go through their own subquery above, not this join.)
-  const conditionalEtablissementsJoin = filters.activitePrincipaleArtisanale === true ? etablissementsJoin : '';
 
   // COUNT capped at 1001 — avoids full scan, matches "> 1000" display in UI
   const countSql = `
@@ -120,7 +144,6 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
     FROM (
       SELECT 1
       FROM sirene.uniteslegales ul
-      ${conditionalEtablissementsJoin}
       WHERE ${whereClause}
       LIMIT 1001
     ) sub
@@ -153,19 +176,16 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
   const tierPublishedFrom = `
     FROM (SELECT DISTINCT siren FROM footprints.uniteslegales WHERE flag = 'p' AND indic = ANY(${ESE_PANEL_SQL})) fp
     JOIN sirene.uniteslegales ul ON ul.siren = fp.siren
-    ${conditionalEtablissementsJoin}
     WHERE ${whereClause}
   `;
   const tierEstimatedFrom = `
     FROM (SELECT DISTINCT siren FROM footprints.uniteslegales WHERE flag = 'e' AND indic = ANY(${ESE_PANEL_SQL})) fp
     JOIN sirene.uniteslegales ul ON ul.siren = fp.siren
-    ${conditionalEtablissementsJoin}
     WHERE ${whereClause}
       AND NOT EXISTS (SELECT 1 FROM footprints.uniteslegales f WHERE f.siren = ul.siren AND f.flag = 'p' AND f.indic = ANY(${ESE_PANEL_SQL}))
   `;
   const tierNoneFrom = `
     FROM sirene.uniteslegales ul
-    ${conditionalEtablissementsJoin}
     WHERE ${whereClause}
       AND NOT EXISTS (SELECT 1 FROM footprints.uniteslegales f WHERE f.siren = ul.siren AND f.flag != 'd' AND f.indic = ANY(${ESE_PANEL_SQL}))
   `;
@@ -175,6 +195,12 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
     const sql = `SELECT COUNT(*) AS n FROM (SELECT ul.siren ${fromSql} LIMIT ${limit}) sub`;
     return parseInt((await pool.query(sql, params)).rows[0].n);
   };
+
+  // Trailing siren makes the order total — otherwise tied names shuffle
+  // between calls and OFFSET pages overlap.
+  const tierOrderBy = isSirenSearch
+    ? 'ul.siren'
+    : 'ul.denominationunitelegale ASC NULLS LAST, ul.siren';
 
   const sirenQueries = [];
   let cursorOffset = offset;
@@ -191,7 +217,7 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
     const tierRows = Math.max(0, Math.min(cursorLimit, tierCount - cursorOffset));
     if (tierRows > 0) {
       sirenQueries.push(pool.query(
-        `SELECT ul.siren ${tierFrom} ORDER BY ul.denominationunitelegale ASC NULLS LAST LIMIT ${tierRows} OFFSET ${cursorOffset}`,
+        `SELECT ul.siren ${tierFrom} ORDER BY ${tierOrderBy} LIMIT ${tierRows} OFFSET ${cursorOffset}`,
         params
       ));
     }

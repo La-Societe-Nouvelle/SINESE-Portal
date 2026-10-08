@@ -95,7 +95,7 @@ export default function PageHeader({ legalUnit }) {
                       {legalUnit.hasCraftedActivities && (
                         <Badge bg="info" className="d-flex align-items-center">
                           <CheckCircle2 size={12} className="me-1" />
-                          Artisan
+                          {legalUnit.hasPartialCraftedActivities ? "Artisan (partiel)" : "Artisan"}
                         </Badge>
                       )}
                     </div>

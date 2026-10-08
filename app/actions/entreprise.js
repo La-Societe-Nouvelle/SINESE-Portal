@@ -23,7 +23,17 @@ export async function getLegalUnitData(siren) {
         (ul.statutdiffusionunitelegale = 'O')               AS "statutdiffusion",
         e.codepostaletablissement                           AS "codeCommuneSiege",
         e.libellecommuneetablissement                       AS "communeSiege",
-        (NULLIF(TRIM(e.activiteprincipaleregistremetiersetablissement), '') IS NOT NULL) AS "hasCraftedActivities"
+        -- Same rule as the API: craft sector (NAFA, on the APE) or an *active*
+        -- establishment at the Répertoire des Métiers (not sirene.registremetiers,
+        -- which also keeps sirens whose RM establishments are all closed).
+        (aa.code IS NOT NULL OR EXISTS (
+          SELECT 1 FROM sirene.etablissements etabRm
+          WHERE etabRm.siren = ul.siren
+            AND etabRm.etatadministratifetablissement = 'A'
+            AND etabRm.activiteprincipaleregistremetiersetablissement IS NOT NULL
+            AND etabRm.activiteprincipaleregistremetiersetablissement <> ''
+        ))                                                  AS "hasCraftedActivities",
+        (aa.flag = 'P')                                     AS "hasPartialCraftedActivities"
       FROM sirene.uniteslegales ul
       LEFT JOIN sirene.etablissements e
         ON e.siren = ul.siren
@@ -31,6 +41,8 @@ export async function getLegalUnitData(siren) {
         AND e.etatadministratifetablissement = 'A'
       LEFT JOIN sirene.activiteprincipale_nafrev2 naf
         ON naf.code = ul.activiteprincipaleunitelegale
+      LEFT JOIN sirene.activiteartisanale aa
+        ON aa.code = ul.activiteprincipaleunitelegale
       WHERE ul.siren = $1`,
       [siren]
     ),

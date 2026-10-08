@@ -47,15 +47,18 @@ async function suggestLegalUnits(query) {
 
   const q = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 
-  if (/^\d{3,9}$/.test(q)) {
+  // Digits only → SIREN prefix search only, never full-text.
+  if (/^\d+$/.test(q)) {
+    if (q.length > 9) return [];
+    // Prefix as bounds (SIREN = 9 digits): LIKE can't use the siren btree.
     const sql = `
       SELECT ${SUGGEST_SELECT}
       ${SUGGEST_FROM}
-      WHERE ${SUGGEST_BASE_WHERE} AND ul.siren LIKE $1
+      WHERE ${SUGGEST_BASE_WHERE} AND ul.siren BETWEEN $1 AND $2
       ORDER BY ul.siren ASC
       LIMIT ${SUGGEST_LIMIT}
     `;
-    const result = await pool.query(sql, [`${q}%`]);
+    const result = await pool.query(sql, [q.padEnd(9, '0'), q.padEnd(9, '9')]);
     return result.rows.map(mapSuggestRow);
   }
 
@@ -63,7 +66,8 @@ async function suggestLegalUnits(query) {
   // boost for names that start with the query so prefix matches surface first.
   const matchPriorityOrder = `
     CASE WHEN ul.denominationunitelegale LIKE $1 || '%' THEN 0 ELSE 1 END,
-    ul.denominationunitelegale ASC NULLS LAST
+    ul.denominationunitelegale ASC NULLS LAST,
+    ul.siren
   `;
 
   const plainSql = `
