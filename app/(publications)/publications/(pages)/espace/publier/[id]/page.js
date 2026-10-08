@@ -8,7 +8,7 @@ export default async function EditPublicationPage({ params }) {
 
   const publication = await getPublicationById(id);
 
-  if (!publication || publication.status !== "draft") {
+  if (!publication || !["draft", "rejected"].includes(publication.status)) {
     return (
       <div>
         <PublicationsPageHeader
@@ -34,6 +34,13 @@ export default async function EditPublicationPage({ params }) {
         description="Publiez des indicateurs et/ou un rapport de durabilité pour une entreprise."
       />
       <div className="container">
+        {publication.rejection_comment && (
+          <div className="alert alert-warning">
+            <p className="fw-bold mb-1">Cette publication a été rejetée.</p>
+            <p className="mb-1">Motif : {publication.rejection_comment}</p>
+            <p className="mb-0 small">Corrigez-la puis soumettez-la à nouveau pour validation.</p>
+          </div>
+        )}
         <PublicationForm initialData={publication} mode="edit" />
       </div>
     </div>

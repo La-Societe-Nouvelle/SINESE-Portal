@@ -125,8 +125,9 @@ export async function addPublication({ legalUnit, declarationData, documents = [
        status = EXCLUDED.status,
        period_start = EXCLUDED.period_start,
        period_end = EXCLUDED.period_end,
+       rejection_comment = CASE WHEN EXCLUDED.status = 'pending' THEN NULL ELSE publications.publications.rejection_comment END,
        updated_at = NOW()
-     WHERE publications.publications.status = 'draft'
+     WHERE publications.publications.status IN ('draft', 'rejected')
      RETURNING id, created_at`,
     [legalUnit.id, year, JSON.stringify(declarationData), status, periodStart || null, periodEnd || null]
   );
