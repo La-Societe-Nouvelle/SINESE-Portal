@@ -21,6 +21,19 @@ const CRAFT_REGISTRY_EXISTS = `EXISTS (
   OFFSET 0
 )`;
 
+// Une recherche lance plusieurs requêtes en parallèle : sans étiquette, un
+// statement_timeout ne dit pas laquelle a sauté.
+async function stagedQuery(stage, sql, params) {
+  const startedAt = Date.now();
+  try {
+    return await pool.query(sql, params);
+  } catch (error) {
+    error.stage = stage;
+    error.elapsedMs = Date.now() - startedAt;
+    throw error;
+  }
+}
+
 export async function searchLegalUnits(query = "", filters = {}, page = 1) {
   const offset = (page - 1) * PER_PAGE;
 
@@ -148,7 +161,7 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
       LIMIT 1001
     ) sub
   `;
-  const countPromise = pool.query(countSql, params);
+  const countPromise = stagedQuery("count", countSql, params);
   // Marks the rejection as handled up front so a later, unrelated throw in this
   countPromise.catch(() => {});
 
@@ -193,7 +206,7 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
   // Bounded count — just enough to know if this tier covers the rest of the page.
   const tierCappedCount = async (fromSql, limit) => {
     const sql = `SELECT COUNT(*) AS n FROM (SELECT ul.siren ${fromSql} LIMIT ${limit}) sub`;
-    return parseInt((await pool.query(sql, params)).rows[0].n);
+    return parseInt((await stagedQuery("tierCappedCount", sql, params)).rows[0].n);
   };
 
   // Trailing siren makes the order total — otherwise tied names shuffle
@@ -216,7 +229,8 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
 
     const tierRows = Math.max(0, Math.min(cursorLimit, tierCount - cursorOffset));
     if (tierRows > 0) {
-      sirenQueries.push(pool.query(
+      sirenQueries.push(stagedQuery(
+        "tierSirens",
         `SELECT ul.siren ${tierFrom} ORDER BY ${tierOrderBy} LIMIT ${tierRows} OFFSET ${cursorOffset}`,
         params
       ));
@@ -287,7 +301,7 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
     WHERE ul.siren = ANY($1)
   `;
 
-  const dataResult = await pool.query(dataSql, [sirenList]);
+  const dataResult = await stagedQuery("data", dataSql, [sirenList]);
   const total = await awaitCountOr(COUNT_FALLBACK);
 
   // Restore the tier order decided above — ANY($1) doesn't guarantee order.

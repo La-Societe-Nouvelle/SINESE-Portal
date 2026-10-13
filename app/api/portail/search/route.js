@@ -13,6 +13,8 @@ export async function GET(request) {
   const page = Number.isInteger(parsedPage) ? Math.max(1, parsedPage) : 1;
   const filters = parseFiltersFromParams(sp);
 
+  const startedAt = Date.now();
+
   try {
     const data = await searchLegalUnits(query, filters, page);
     if (query || Object.keys(filters).length > 0) {
@@ -20,8 +22,18 @@ export async function GET(request) {
     }
     return NextResponse.json(data);
   } catch (error) {
-    // Timeout du pool ou statement_timeout (voir config/db.js).
-    console.error("searchLegalUnits failed:", error.message);
+    // Timeout du pool ou statement_timeout (voir config/db.js) : loguer de
+    // quoi dater et rejouer le cas.
+    console.error("searchLegalUnits failed:", JSON.stringify({
+      at: new Date().toISOString(),
+      totalMs: Date.now() - startedAt,
+      stage: error.stage || "unknown",
+      stageMs: error.elapsedMs ?? null,
+      query,
+      page,
+      filters,
+      message: error.message,
+    }));
     return NextResponse.json({ error: "search_failed" }, { status: 500 });
   }
 }
