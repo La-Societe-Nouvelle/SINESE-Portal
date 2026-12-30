@@ -3,7 +3,18 @@
 import { Badge, Row, Col, Alert } from "react-bootstrap";
 import { Building, MapPin, Users, Heart, Star, AlertTriangle, CheckCircle2, IdCard } from "lucide-react";
 
-export default function PageHeader({ legalUnit }) {
+// Un engagement est une promesse d'agir, pas un résultat vérifié : le type est toujours affiché.
+const LABEL_TYPES = {
+  label: "Label",
+  certification: "Certification",
+  engagement: "Engagement",
+  statut: "Statut",
+};
+
+// AAAA-MM-JJ → JJ/MM/AAAA
+const formatDate = (date) => date.split("-").reverse().join("/");
+
+export default function PageHeader({ legalUnit, labels = [] }) {
 
   const companyName = legalUnit.statutdiffusion ? legalUnit.denomination : null
   const siren = legalUnit.siren
@@ -103,6 +114,29 @@ export default function PageHeader({ legalUnit }) {
                 </Col>
               )}
             </Row>
+
+            {labels.length > 0 && (
+              <div className="mt-4">
+                <small className="d-block mb-2">Labels et engagements :</small>
+                <ul className="list-unstyled d-flex flex-wrap gap-2 mb-0">
+                  {labels.map((label) => (
+                    <li key={label.code} className="bg-white text-dark border rounded px-2 py-1 small">
+                      <span className="text-muted">{LABEL_TYPES[label.type] ?? "Label"} : </span>
+                      {label.sourceUrl ? (
+                        <a href={label.sourceUrl} target="_blank" rel="noopener noreferrer" className="fw-medium">
+                          {label.libelle}
+                        </a>
+                      ) : (
+                        <span className="fw-medium">{label.libelle}</span>
+                      )}
+                      {label.dateFin && (
+                        <span className="text-muted"> · jusqu&apos;au {formatDate(label.dateFin)}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
       </div>

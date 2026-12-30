@@ -85,6 +85,41 @@ export async function getLegalUnitData(siren) {
   return { legalUnit, footprint, additionnalData };
 }
 
+// undefined_table, insufficient_privilege
+const LABELS_UNAVAILABLE = ['42P01', '42501'];
+
+// Labels, certifications, engagements et statuts en cours de l'unité légale :
+// une ligne par label, tous établissements confondus (même règle que l'API).
+export async function getLegalUnitLabels(siren) {
+  // sv-SE : AAAA-MM-JJ
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+
+  try {
+    const result = await pool.query(
+      `SELECT
+         l.code, l.libelle, l.type, l.organisme,
+         l.source_url AS "sourceUrl",
+         -- Une ligne sans date de fin : pas de fin annoncée pour l'ensemble
+         CASE WHEN bool_and(e.datefin IS NOT NULL) THEN MAX(e.datefin)::text END AS "dateFin"
+       FROM sirene.entrepriseslabels e
+       JOIN sirene.labels l ON l.code = e.label
+       WHERE e.siren = $1
+         AND (e.datedebut IS NULL OR e.datedebut <= $2::date)
+         -- EVE : sans date de fin, on suit le statut annoncé par l'ADEME
+         AND (e.datefin >= $2::date OR (e.datefin IS NULL AND e.details->>'encours' IS DISTINCT FROM 'false'))
+       GROUP BY l.code
+       ORDER BY l.libelle`,
+      [siren, today]
+    );
+    return result.rows;
+  } catch (err) {
+    // Tables absentes ou illisibles sur cette base : la fiche s'affiche sans labels
+    if (!LABELS_UNAVAILABLE.includes(err.code)) throw err;
+    console.error('Labels unavailable, returning none:', err.message);
+    return [];
+  }
+}
+
 // Historique de l'empreinte de l'unité légale (toutes années, indicateurs ESE publiés)
 export async function getLegalUnitHistory(siren) {
   const result = await pool.query(

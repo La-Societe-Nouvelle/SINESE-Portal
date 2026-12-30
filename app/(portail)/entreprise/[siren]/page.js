@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Container } from "react-bootstrap";
-import { getLegalUnitData, getLegalUnitHistory, getDivisionFootprint, getPublishedReports } from "@/actions/entreprise";
+import { getLegalUnitData, getLegalUnitLabels, getLegalUnitHistory, getDivisionFootprint, getPublishedReports } from "@/actions/entreprise";
 import { logCompanyView } from "@/actions/stats";
 
 import PageHeader from "../_components/PageHeader";
@@ -10,9 +10,10 @@ import PublishedReportSection from "../_components/PublishedReportSection";
 export default async function EntreprisePage({ params }) {
   const { siren } = await params;
 
-  const [companyData, publishedReport] = await Promise.all([
+  const [companyData, publishedReport, labels] = await Promise.all([
     getLegalUnitData(siren),
     getPublishedReports(siren),
+    getLegalUnitLabels(siren),
   ]);
 
   if (!companyData) notFound();
@@ -40,7 +41,7 @@ export default async function EntreprisePage({ params }) {
 
   return (
     <div className="open-data-portal">
-      <PageHeader legalUnit={legalUnit} />
+      <PageHeader legalUnit={legalUnit} labels={labels} />
 
       <Container>
         <PublishedReportSection publishedReport={publishedReport} />
