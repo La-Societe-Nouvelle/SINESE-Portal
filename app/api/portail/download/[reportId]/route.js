@@ -2,9 +2,8 @@ import { NextResponse } from "next/server";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import pool from "@/config/db";
-import { getS3Client } from "@/_libs/ovh-client";
 import { isRateLimited } from "@/_libs/rate-limit";
-import { extractS3Key } from "@/_libs/s3-key";
+import { getReportFile, toDocumentId } from "@/_libs/report-file";
 
 const ALLOWED_TYPES = new Set([
   "application/pdf",
@@ -31,10 +30,10 @@ export async function GET(req, { params }) {
   let report;
   try {
     const result = await pool.query(
-      `SELECT file_url, file_name, mime_type, storage_type
-         FROM footprints.reports
+      `SELECT file_location, file_name, mime_type, storage
+         FROM documents.all_documents
         WHERE id = $1`,
-      [reportId]
+      [toDocumentId(reportId)]
     );
     report = result.rows[0];
   } catch (err) {
@@ -46,35 +45,26 @@ export async function GET(req, { params }) {
     return NextResponse.json({ error: "Rapport non trouvé" }, { status: 404 });
   }
 
-  if (report.storage_type !== "ovh") {
-    return NextResponse.json({ error: "Ce rapport n'est pas stocké sur OVH" }, { status: 400 });
-  }
-
-  if (!report.file_url) {
-    return NextResponse.json({ error: "URL du fichier manquante" }, { status: 404 });
-  }
-
-  const bucketName = process.env.OVH_BUCKET_NAME || "metriz-files-storage";
-  const key = extractS3Key(report.file_url, bucketName);
-
-  if (!key) {
-    return NextResponse.json({ error: "Impossible d'extraire la clé S3 depuis l'URL" }, { status: 500 });
-  }
-
   try {
-    const rawName = key.split("/").pop() || "rapport";
-    const safeFileName = rawName.replace(/[\r\n"\\]/g, "_");
-    const encodedFileName = encodeURIComponent(safeFileName);
+    const file = getReportFile(report);
+    if (!file) {
+      return NextResponse.json({ error: "Ce rapport n'est pas téléchargeable depuis le portail" }, { status: 400 });
+    }
+
+    // La clé d'un fichier du guichet est un numéro : son vrai nom est en base.
+    const rawName = (report.storage === "guichet" ? report.file_name : file.key.split("/").pop()) || "rapport";
+    const safeFileName = rawName.replace(/[^\x20-\x7E]|["\\]/g, "_");
+    const encodedFileName = encodeURIComponent(rawName);
     const contentType = ALLOWED_TYPES.has(report.mime_type) ? report.mime_type : "application/octet-stream";
 
     const command = new GetObjectCommand({
-      Bucket: bucketName,
-      Key: key,
+      Bucket: file.bucket,
+      Key: file.key,
       ResponseContentDisposition: `attachment; filename="${safeFileName}"; filename*=UTF-8''${encodedFileName}`,
       ResponseContentType: contentType,
     });
 
-    const signedUrl = await getSignedUrl(getS3Client(), command, { expiresIn: 60 });
+    const signedUrl = await getSignedUrl(file.client, command, { expiresIn: 60 });
 
     return NextResponse.json({ url: signedUrl });
   } catch (err) {

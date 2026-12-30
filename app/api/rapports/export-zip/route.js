@@ -3,9 +3,8 @@
 import archiver from "archiver";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import pool from "@/config/db";
-import { getS3Client } from "@/_libs/ovh-client";
 import { isRateLimited } from "@/_libs/rate-limit";
-import { extractS3Key } from "@/_libs/s3-key";
+import { getReportFile, toDocumentId } from "@/_libs/report-file";
 
 const MAX_IDS = 200;
 
@@ -27,12 +26,10 @@ export async function GET(req) {
   }
 
   const result = await pool.query(
-    `SELECT id, file_name, file_url, storage_type FROM footprints.reports WHERE id = ANY($1)`,
-    [ids]
+    `SELECT id, file_name, file_location, storage FROM documents.all_documents WHERE id = ANY($1)`,
+    [ids.map(toDocumentId)]
   );
 
-  const bucketName = process.env.OVH_BUCKET_NAME || "metriz-files-storage";
-  const s3 = getS3Client();
   const excluded = [];
 
   const archive = archiver("zip", { zlib: { level: 9 } });
@@ -63,19 +60,16 @@ export async function GET(req) {
   };
 
   for (const report of result.rows) {
-    if (report.storage_type !== "ovh" || !report.file_url) {
-      excluded.push(report.id);
-      continue;
-    }
-    const key = extractS3Key(report.file_url, bucketName);
-    if (!key) {
-      excluded.push(report.id);
-      continue;
-    }
     try {
-      const object = await s3.send(new GetObjectCommand({ Bucket: bucketName, Key: key }));
+      const file = getReportFile(report);
+      if (!file) {
+        excluded.push(report.id);
+        continue;
+      }
+      const { client, bucket, key } = file;
+      const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
       const bodyBytes = await object.Body.transformToByteArray();
-      const keyExt = key.split(".").pop()?.toLowerCase();
+      const keyExt = key.includes(".") ? key.split(".").pop().toLowerCase() : null;
       let displayName = report.file_name || key.split("/").pop() || `${report.id}.bin`;
       // report.file_name is often a human-readable label without an extension
       // (e.g. "Document d'Enregistrement Universel - 2024") — the S3 key

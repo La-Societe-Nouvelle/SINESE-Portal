@@ -186,12 +186,10 @@ export async function getHistoricalDivisionFootprint(division) {
 // Rapports publiés pour un SIREN
 export async function getPublishedReports(siren) {
   const result = await pool.query(
-    `SELECT id, siren, type, year,
-            mime_type, file_origin, file_url AS url, storage_type, file_name,
-            file_size, upload_date, created_at, updated_at
-       FROM footprints.reports
+    `SELECT id, source, year, label, file_name, mime_type, size, storage, file_location, published_at
+       FROM documents.all_documents
       WHERE siren = $1
-      ORDER BY year DESC`,
+      ORDER BY year DESC, published_at DESC, id`,
     [siren]
   );
 
@@ -199,20 +197,21 @@ export async function getPublishedReports(siren) {
 
   return {
     hasPublishedDocuments: true,
-    documents: result.rows.map(r => ({
-      id: r.id,
-      siren: r.siren,
-      type: r.type,
-      year: r.year,
-      url: r.storage_type === "ovh" ? null : r.url,
-      fileOrigin: r.file_origin,
-      fileName: r.file_name,
-      fileSize: r.file_size,
-      contentType: r.mime_type,
-      uploadedAt: r.upload_date,
-      storageType: r.storage_type,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-    })),
+    documents: result.rows.map(r => {
+      // Fichiers servis par un lien signé ; les autres sont des liens externes.
+      const downloadable = r.storage === "ovh" || r.storage === "guichet";
+      return {
+        id: r.id,
+        source: r.source,
+        typeLabel: r.label,
+        year: r.year,
+        fileName: r.file_name,
+        fileSize: r.size,
+        contentType: r.mime_type,
+        publishedAt: r.published_at,
+        downloadable,
+        url: downloadable ? null : r.file_location,
+      };
+    }),
   };
 }

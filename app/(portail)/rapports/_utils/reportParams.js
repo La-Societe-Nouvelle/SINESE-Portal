@@ -1,3 +1,5 @@
+import { normalizeReportType } from '@/_libs/report-types';
+
 const ARRAY_KEYS = { annees: 'annees', secteurs: 'secteurs', formats: 'formats', types: 'types' };
 
 function getParam(params, key) {
@@ -16,7 +18,8 @@ export function parseReportFiltersFromParams(params) {
     annees: parseArrayParam(params, ARRAY_KEYS.annees),
     secteurs: parseArrayParam(params, ARRAY_KEYS.secteurs),
     formats: parseArrayParam(params, ARRAY_KEYS.formats),
-    types: parseArrayParam(params, ARRAY_KEYS.types),
+    // Les anciens liens (?types=VSME) restent valables
+    types: [...new Set(parseArrayParam(params, ARRAY_KEYS.types).map(normalizeReportType))],
   };
 }
 

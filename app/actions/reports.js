@@ -5,11 +5,14 @@ import { getReportFormat } from '@/_libs/report-format';
 
 const PER_PAGE = 20;
 
+// Fichiers servis par un lien signé ; les autres sont des liens externes.
+const isDownloadable = (storage) => storage === 'ovh' || storage === 'guichet';
+
 // Whitelisted sort columns — never interpolate the `sort` param directly into SQL.
 const SORT_COLUMNS = {
   denomination: 'denomination',
   year: 'r.year',
-  type: 'r.type',
+  type: 'r.label',
   secteur: 'naf.libelle',
 };
 
@@ -36,7 +39,7 @@ export async function listPublishedReports(filters = {}, sort = 'denomination', 
 
   if (filters.types?.length > 0) {
     params.push(filters.types);
-    conditions.push(`r.type = ANY($${params.length})`);
+    conditions.push(`r.displayed_type = ANY($${params.length})`);
   }
 
   // Format is derived from mime_type (source of truth) with a file_name
@@ -57,7 +60,7 @@ export async function listPublishedReports(filters = {}, sort = 'denomination', 
   const whereClause = conditions.join(' AND ');
 
   const fromJoin = `
-    FROM footprints.reports r
+    FROM documents.all_documents r
     JOIN sirene.uniteslegales ul ON ul.siren = r.siren
     LEFT JOIN sirene.activiteprincipale_nafrev2 naf ON naf.code = ul.activiteprincipaleunitelegale
   `;
@@ -78,13 +81,14 @@ export async function listPublishedReports(filters = {}, sort = 'denomination', 
       r.siren,
       ${denominationExpr} AS denomination,
       naf.libelle AS "activitePrincipaleLibelle",
-      r.type,
+      r.source,
+      r.label AS "typeLabel",
       r.year,
       r.file_name AS "fileName",
-      r.file_size AS "fileSize",
+      r.size AS "fileSize",
       r.mime_type AS "mimeType",
-      r.storage_type AS "storageType",
-      r.file_url AS "fileUrl"
+      r.storage,
+      r.file_location AS "fileLocation"
     ${fromJoin}
     WHERE ${whereClause}
     ORDER BY ${sortColumn} ${sortDir} NULLS LAST, r.id ASC
@@ -101,13 +105,14 @@ export async function listPublishedReports(filters = {}, sort = 'denomination', 
     siren: row.siren,
     denomination: row.denomination,
     activitePrincipaleLibelle: row.activitePrincipaleLibelle,
-    type: row.type,
+    source: row.source,
+    typeLabel: row.typeLabel,
     year: row.year,
     fileName: row.fileName,
     format: getReportFormat(row.fileName, row.mimeType),
     fileSize: row.fileSize,
-    storageType: row.storageType,
-    url: row.storageType === 'ovh' ? null : row.fileUrl,
+    downloadable: isDownloadable(row.storage),
+    url: isDownloadable(row.storage) ? null : row.fileLocation,
   }));
 
   return {
@@ -120,7 +125,7 @@ export async function listPublishedReports(filters = {}, sort = 'denomination', 
 
 export async function getReportFilterOptions() {
   const result = await pool.query(
-    `SELECT DISTINCT year FROM footprints.reports ORDER BY year DESC`
+    `SELECT DISTINCT year FROM documents.all_documents ORDER BY year DESC`
   );
   return { years: result.rows.map((r) => r.year) };
 }

@@ -17,7 +17,7 @@ export default function ReportsTableClient({ reports, sort, dir }) {
   };
 
   const toggleAll = (checked) => {
-    setSelectedIds(checked ? new Set(reports.filter((r) => r.storageType === "ovh").map((r) => r.id)) : new Set());
+    setSelectedIds(checked ? new Set(reports.filter((r) => r.downloadable).map((r) => r.id)) : new Set());
   };
 
   return (

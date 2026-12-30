@@ -3,7 +3,7 @@
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { ChevronUp, ChevronDown, ChevronsUpDown, Download, ExternalLink, FileText, FileCode } from "lucide-react";
 import { REPORT_FORMAT_LABELS } from "@/_libs/report-format";
-import { REPORT_TYPES } from "@/_libs/report-types";
+import { getReportSourceLabel } from "@/_libs/report-types";
 import { reportFiltersToSearchParams, parseReportFiltersFromParams } from "../_utils/reportParams";
 
 const FORMAT_ICONS = { pdf: FileText, xbrl: FileCode, autre: FileText };
@@ -15,7 +15,6 @@ const SORTABLE_COLUMNS = [
   { key: "year", label: "Année" },
 ];
 
-const REPORT_TYPE_LABELS = Object.fromEntries(REPORT_TYPES.map((t) => [t.value, t.label]));
 
 export default function ReportsTable({ reports, sort, dir, selectedIds, onToggle, onToggleAll }) {
   const router = useRouter();
@@ -46,7 +45,7 @@ export default function ReportsTable({ reports, sort, dir, selectedIds, onToggle
     }
   };
 
-  const selectableReports = reports.filter((r) => r.storageType === "ovh");
+  const selectableReports = reports.filter((r) => r.downloadable);
   const allSelected = selectableReports.length > 0 && selectableReports.every((r) => selectedIds.has(r.id));
 
   const sortIcon = (columnKey) => {
@@ -83,14 +82,17 @@ export default function ReportsTable({ reports, sort, dir, selectedIds, onToggle
                     type="checkbox"
                     checked={selectedIds.has(r.id)}
                     onChange={() => onToggle(r.id)}
-                    disabled={r.storageType !== "ovh"}
-                    title={r.storageType !== "ovh" ? "Lien externe — non inclus dans l'export ZIP" : undefined}
+                    disabled={!r.downloadable}
+                    title={!r.downloadable ? "Lien externe — non inclus dans l'export ZIP" : undefined}
                     aria-label={`Sélectionner ${r.denomination}`}
                   />
                 </td>
                 <td><a href={`/entreprise/${r.siren}`} className="rapports-table-company-link">{r.denomination}</a></td>
                 <td>{r.activitePrincipaleLibelle || "—"}</td>
-                <td>{REPORT_TYPE_LABELS[r.type] || r.type}</td>
+                <td>
+                  {r.typeLabel}
+                  <small className="d-block text-muted">{getReportSourceLabel(r.source)}</small>
+                </td>
                 <td>{r.year}</td>
                 <td>
                   <span className={`rapports-format-badge rapports-format-badge-${r.format}`}>
@@ -99,7 +101,7 @@ export default function ReportsTable({ reports, sort, dir, selectedIds, onToggle
                   </span>
                 </td>
                 <td>
-                  {r.storageType === "ovh" ? (
+                  {r.downloadable ? (
                     <button
                       type="button"
                       className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"

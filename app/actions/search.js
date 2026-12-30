@@ -138,7 +138,7 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
 
   if (filters.rapportPublie === true) {
     conditions.push(
-      `EXISTS (SELECT 1 FROM footprints.reports r WHERE r.siren = ul.siren)`
+      `EXISTS (SELECT 1 FROM documents.all_documents r WHERE r.siren = ul.siren)`
     );
   }
 
@@ -268,7 +268,7 @@ export async function searchLegalUnits(query = "", filters = {}, page = 1) {
       GROUP BY f.siren
     ),
     report_summary AS (
-      SELECT DISTINCT siren FROM footprints.reports WHERE siren = ANY($1)
+      SELECT DISTINCT siren FROM documents.all_documents WHERE siren = ANY($1)
     )
     SELECT
       ul.siren,

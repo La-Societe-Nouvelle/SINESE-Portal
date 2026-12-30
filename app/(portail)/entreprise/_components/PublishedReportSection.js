@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Card } from "react-bootstrap";
 import { Download, FileCheck } from "lucide-react";
-import { REPORT_TYPES } from "@/_libs/report-types";
+import { getReportSourceLabel } from "@/_libs/report-types";
 import { getReportFormatColor, getReportFormatIcon } from "@/_libs/report-format";
 
 /**
@@ -36,13 +36,6 @@ export default function PublishedReportSection({ publishedReport }) {
     } finally {
       setLoadingId(null);
     }
-  };
-
-  const getReportTypeLabel = (type) => {
-    if (!type) return 'Rapport';
-    const normalized = String(type).trim().toLowerCase();
-    const match = REPORT_TYPES.find((t) => t.value?.toLowerCase() === normalized);
-    return match?.label || type;
   };
 
   const stripExtension = (value) => {
@@ -123,12 +116,13 @@ export default function PublishedReportSection({ publishedReport }) {
                   <div className="flex-grow-1">
                     <div className="fw-semibold text-dark">{displayName}</div>
                     <div className="d-flex gap-2 flex-wrap mt-1">
-                      <span className="badge bg-info text-dark">{getReportTypeLabel(doc.type)}</span>
+                      <span className="badge bg-info text-dark">{doc.typeLabel}</span>
                       <span className="badge bg-light text-dark border border-secondary-subtle">{doc.year}</span>
+                      <small className="text-muted">{getReportSourceLabel(doc.source)}</small>
                     </div>
                   </div>
                 </div>
-                {doc.storageType === 'ovh' ? (
+                {doc.downloadable ? (
                   <button
                     onClick={() => handleOvhDownload(doc)}
                     disabled={loadingId === doc.id}

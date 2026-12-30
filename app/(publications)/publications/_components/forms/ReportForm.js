@@ -3,9 +3,17 @@ import { Form, Button } from "react-bootstrap";
 import { Upload, Link2 } from "lucide-react";
 import DocumentUploadForm from "./DocumentUploadForm";
 import { usePublicationFormContext } from "../../_context/PublicationFormContext";
-import { REPORT_TYPES } from "@/_libs/report-types";
 
-export { REPORT_TYPES };
+// Liste propre à cet ancien formulaire, supprimé à l'ouverture du guichet : écrire ici les types
+// du guichet créerait des doublons dans footprints.reports (unicité siren, année, type).
+export const REPORT_TYPES = [
+  { value: "RSE", label: "Rapport RSE" },
+  { value: "ESRS", label: "Rapport de durabilité (ESRS)" },
+  { value: "VSME", label: "Rapport de durabilité (VSME)" },
+  { value: "DEU", label: "Document d'Enregistrement Universel" },
+  { value: "DPEF", label: "Déclaration de Performance Extra-Financière" },
+  { value: "AUTRE", label: "Autre rapport de durabilité" },
+];
 
 export default function ReportForm() {
   const {
