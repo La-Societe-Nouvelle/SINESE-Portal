@@ -1,19 +1,23 @@
 import { notFound } from "next/navigation";
 import { Container } from "react-bootstrap";
 import { getLegalUnitData, getLegalUnitLabels, getLegalUnitHistory, getDivisionFootprint, getPublishedReports } from "@/actions/entreprise";
+import { getVsPublications } from "@/actions/disclosures";
 import { logCompanyView } from "@/actions/stats";
 
 import PageHeader from "../_components/PageHeader";
+import CompanyTabs from "../_components/CompanyTabs";
 import FootprintSection from "../_components/FootprintSection";
 import PublishedReportSection from "../_components/PublishedReportSection";
+import VsDataSection from "../_components/VsDataSection";
 
 export default async function EntreprisePage({ params }) {
   const { siren } = await params;
 
-  const [companyData, publishedReport, labels] = await Promise.all([
+  const [companyData, publishedReport, labels, vsPublications] = await Promise.all([
     getLegalUnitData(siren),
     getPublishedReports(siren),
     getLegalUnitLabels(siren),
+    getVsPublications(siren),
   ]);
 
   if (!companyData) notFound();
@@ -39,6 +43,17 @@ export default async function EntreprisePage({ params }) {
 
   const hasDefaultData = Object.values(mergedFootprint).some(f => f.flag === 'd');
 
+  const footprintSection = (
+    <FootprintSection
+      hasDefaultData={hasDefaultData}
+      footprint={mergedFootprint}
+      divisionFootprint={divisionFootprint}
+      historicalDivisionFootprint={null}
+      additionnalData={additionnalData}
+      legalUnitHistory={legalUnitHistory}
+    />
+  );
+
   return (
     <div className="open-data-portal">
       <PageHeader legalUnit={legalUnit} labels={labels} />
@@ -46,14 +61,11 @@ export default async function EntreprisePage({ params }) {
       <Container>
         <PublishedReportSection publishedReport={publishedReport} />
 
-        <FootprintSection
-          hasDefaultData={hasDefaultData}
-          footprint={mergedFootprint}
-          divisionFootprint={divisionFootprint}
-          historicalDivisionFootprint={null}
-          additionnalData={additionnalData}
-          legalUnitHistory={legalUnitHistory}
-        />
+        {vsPublications.length > 0 ? (
+          <CompanyTabs footprint={footprintSection} vsData={<VsDataSection publications={vsPublications} />} />
+        ) : (
+          footprintSection
+        )}
       </Container>
     </div>
   );

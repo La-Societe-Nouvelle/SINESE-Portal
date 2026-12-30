@@ -38,3 +38,121 @@
   }
 
 }
+
+// Onglets de la fiche et données VS
+.company-tabs .nav-link {
+  color: $primary;
+  font-weight: 600;
+}
+
+.vs-data {
+  h4 {
+    margin-bottom: 0.75rem;
+  }
+
+  .vs-data-figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+
+    > div {
+      padding: 1rem;
+      background-color: $light;
+      border-radius: 0.5rem;
+    }
+
+    dt {
+      font-size: 0.85rem;
+      font-weight: 400;
+      color: $gray-600;
+    }
+
+    dd {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: $primary;
+    }
+  }
+
+  .vs-data-section {
+    border-bottom: 1px solid $gray-200;
+
+    summary {
+      padding: 0.75rem 0;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  }
+
+  .vs-data-section-body {
+    padding: 0 0 1rem 1rem;
+  }
+
+  .vs-data-code {
+    display: inline-block;
+    margin: 0 0.5rem;
+    padding: 0 0.4rem;
+    font-size: 0.8rem;
+    color: $primary;
+    background-color: $primary-lightest;
+    border-radius: 0.25rem;
+  }
+
+  .vs-data-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 0 2rem;
+    padding: 0.5rem 0;
+
+    dt {
+      font-weight: 400;
+      color: $gray-600;
+    }
+
+    dd {
+      max-width: 50%;
+      margin: 0;
+      font-weight: 600;
+      text-align: right;
+      overflow-wrap: break-word;
+    }
+
+    @media (max-width: 768px) {
+      display: block;
+
+      dd {
+        max-width: none;
+        text-align: left;
+      }
+    }
+  }
+
+  // Texte long : sous son libellé, retours à la ligne conservés
+  .vs-data-item-text {
+    display: block;
+
+    dd {
+      max-width: 75ch;
+      font-weight: 400;
+      text-align: left;
+      white-space: pre-line;
+    }
+  }
+
+  .vs-data-context {
+    display: block;
+    font-size: 0.85rem;
+  }
+
+  .vs-data-table {
+    font-size: 0.9rem;
+
+    tbody th {
+      padding: 1rem;
+      font-weight: 400;
+      vertical-align: middle;
+    }
+  }
+}
